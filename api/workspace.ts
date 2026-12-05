@@ -1,4 +1,4 @@
-import { handleWorkspace } from '../server/workspace';
+import { handleWorkspace } from '../server/workspace.js';
 
 export default {
   fetch(request: Request) {
