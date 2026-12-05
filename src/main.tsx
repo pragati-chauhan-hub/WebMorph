@@ -50,11 +50,11 @@ function OrderTable({ prioritized }: { prioritized: number[] }) {
   </div>;
 }
 
-function ShippingWorkspace({ prioritized, selected, onSelect, onPrioritize, onRestock }: {
+function ShippingWorkspace({ prioritized, selected, onSelect, onPriorityChange, onRestock }: {
   prioritized: number[];
   selected: number | undefined;
   onSelect: (id: number) => void;
-  onPrioritize: (id: number) => void;
+  onPriorityChange: (id: number, prioritized: boolean) => void;
   onRestock: (sku: string) => void;
 }) {
   const queue = [...riskOrders].sort((left, right) =>
@@ -82,26 +82,29 @@ function ShippingWorkspace({ prioritized, selected, onSelect, onPrioritize, onRe
           <li><span><strong>Carrier pickup</strong><small className="mono">{timeLabel(order.cutoff)} IST</small></span></li>
         </ol>
         {blocked ? <button className="primary" onClick={() => onRestock(order.sku)}>Review stock</button>
-          : <button className="primary" disabled={alreadyPrioritized} onClick={() => onPrioritize(order.id)}>{alreadyPrioritized ? 'Order prioritized' : 'Prioritize order'}</button>}
+          : <button className={alreadyPrioritized ? 'secondary' : 'primary'} onClick={() => onPriorityChange(order.id, !alreadyPrioritized)}>
+              {alreadyPrioritized ? 'Unprioritize order' : 'Prioritize order'}
+            </button>}
       </div>
     </section>
   </div>;
 }
 
-function RestockWorkspace({ expanded, onExpand, restock, onRestock }: {
+function RestockWorkspace({ expanded, onExpand, restock, onRestockChange }: {
   expanded: string | undefined;
   onExpand: (sku: string | undefined) => void;
   restock: Record<string, number>;
-  onRestock: (sku: string, quantity: number) => void;
+  onRestockChange: (sku: string, quantity?: number) => void;
 }) {
   return <div className="stock-list">
     <div className="stock-grid stock-header"><span>Product</span><span>In stock</span><span>Needed</span><span>Orders blocked</span><span /></div>
     {inventory.map((product) => {
       const isOpen = expanded === product.sku;
       const listed = restock[product.sku];
+      const isListed = listed !== undefined;
       return <section key={product.sku} className={'stock-row' + (isOpen ? ' open' : '')}>
         <button className="stock-grid stock-toggle" aria-expanded={isOpen} aria-controls={'stock-' + product.sku} onClick={() => onExpand(isOpen ? undefined : product.sku)}>
-          <span className="stock-product"><strong>{product.name}</strong><small className="mono">{product.sku}{listed ? ' · Restock listed' : ''}</small></span>
+          <span className="stock-product"><strong>{product.name}</strong><small className="mono">{product.sku}{isListed ? ' · Restock listed' : ''}</small></span>
           <span className="mono"><span className="mobile-label">In stock</span>{product.stock}</span>
           <span className="mono"><span className="mobile-label">Needed</span>{product.unitsNeeded}</span>
           <span className="stock-blocked"><span className="mobile-label">Blocked</span><span className={'mono value' + (product.blocked.length ? ' warning-text' : '')}>{product.blocked.length}</span></span>
@@ -111,9 +114,11 @@ function RestockWorkspace({ expanded, onExpand, restock, onRestock }: {
           <div><h3>Affected orders</h3>
             {product.blocked.length ? <ul>{product.blocked.map((order) => <li key={order.id}><span className="mono">#{order.id}</span><span>{order.destination}</span><span>{order.quantity} units</span></li>)}</ul> : <p>Stock covers all open orders.</p>}
           </div>
-          {product.shortage > 0 && <div className="restock-action">
-            <p><strong>{listed ?? product.shortage} units</strong> {listed ? 'on the restock list' : 'to cover open orders'}</p>
-            <button className="primary" disabled={Boolean(listed)} onClick={() => onRestock(product.sku, product.shortage)}>{listed ? 'Restock listed' : 'Add to restock list'}</button>
+          {(isListed || product.shortage > 0) && <div className="restock-action">
+            <p><strong>{listed ?? product.shortage} units</strong> {isListed ? 'on the restock list' : 'to cover open orders'}</p>
+            <button className={isListed ? 'secondary' : 'primary'} onClick={() => onRestockChange(product.sku, isListed ? undefined : product.shortage)}>
+              {isListed ? 'Remove from restock list' : 'Add to restock list'}
+            </button>
           </div>}
         </div>
       </section>;
@@ -263,17 +268,33 @@ function App() {
         <div className="workspace-heading"><h2 id="workspace-title">{workTitles[view]}</h2><span className="mono">{workspaceCounts[view]}</span></div>
         {view === 'overview' && <OrderTable prioritized={workspace.prioritized} />}
         {view === 'shipping' && <ShippingWorkspace prioritized={workspace.prioritized} selected={selectedOrder} onSelect={setSelectedOrder}
-          onPrioritize={(id) => {
-            setWorkspace((current) => current.prioritized.includes(id) ? current : { ...current, prioritized: [...current.prioritized, id] });
-            setFeedback('Order #' + id + ' moved to the top of the queue.');
+          onPriorityChange={(id, prioritized) => {
+            setWorkspace((current) => {
+              if (current.prioritized.includes(id) === prioritized) return current;
+              return {
+                ...current,
+                prioritized: prioritized ? [...current.prioritized, id] : current.prioritized.filter((orderId) => orderId !== id),
+              };
+            });
+            setFeedback(prioritized
+              ? 'Order #' + id + ' moved to the top of the queue.'
+              : 'Priority removed from order #' + id + '.');
           }}
           onRestock={(sku) => {
             setExpandedProduct(sku);
             openTask('restock', taskExamples.restock);
           }} />}
-        {view === 'restock' && <RestockWorkspace expanded={expandedProduct} onExpand={setExpandedProduct} restock={workspace.restock} onRestock={(sku, quantity) => {
-          setWorkspace((current) => ({ ...current, restock: { ...current.restock, [sku]: quantity } }));
-          setFeedback(quantity + ' units of ' + inventoryBySku.get(sku)?.name + ' added to the restock list.');
+        {view === 'restock' && <RestockWorkspace expanded={expandedProduct} onExpand={setExpandedProduct} restock={workspace.restock} onRestockChange={(sku, quantity) => {
+          setWorkspace((current) => {
+            const restock = { ...current.restock };
+            if (quantity === undefined) delete restock[sku];
+            else restock[sku] = quantity;
+            return { ...current, restock };
+          });
+          const productName = inventoryBySku.get(sku)?.name;
+          setFeedback(quantity === undefined
+            ? productName + ' removed from the restock list.'
+            : quantity + ' units of ' + productName + ' added to the restock list.');
         }} />}
         {view === 'payments' && <PaymentWorkspace period={paymentPeriod} onPeriodChange={setPaymentPeriod} reviewed={workspace.reviewedPayments} onReview={(id) => {
           setWorkspace((current) => current.reviewedPayments.includes(id) ? current : { ...current, reviewedPayments: [...current.reviewedPayments, id] });
