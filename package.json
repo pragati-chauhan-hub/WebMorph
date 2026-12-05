@@ -6,15 +6,19 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/workspace.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.1.0",
     "@fontsource/ibm-plex-mono": "^5.1.0",
+    "@supabase/supabase-js": "^2.120.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "typescript": "^5.8.0",

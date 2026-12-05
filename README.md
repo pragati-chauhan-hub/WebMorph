@@ -21,6 +21,22 @@ Open the local URL printed by Vite. If PowerShell blocks `npm.ps1`, run `npm.cmd
 
 Try **Show shipping delays and low stock** to see how the app handles an ambiguous request. It offers both matching workspaces and remembers your choice the next time you use that phrase. Unsupported requests show guidance beside the input.
 
-## Implementation
+## Signed-in workspaces
 
-Built with React, TypeScript, and Vite. The app uses rule-based intent detection and fictional store and payment data. Reviews, order priorities, restock entries, and task choices persist in browser storage.
+The guest demo runs with the bundled store data and browser-local saves. To test sign-in and synced saves locally:
+
+1. Start a Docker-compatible runtime. From the project directory, run `npx supabase start`. The CLI applies the migration in `supabase/migrations/` and loads `supabase/seed.sql`.
+2. Copy `.env.example` to `.env.local`. Set the Supabase URL and its local publishable or anon key from `npx supabase status`.
+3. Start `npm run dev` and use **Sign in → Create an account**. Open the confirmation email in the local mail inbox printed by the CLI. Use **Try demo** to return to the guest workspace.
+
+## Architecture
+
+React and TypeScript render the three workspaces. Intent matching and display ordering run in the browser. Signed-in users load the catalog and saved state in one request to `GET /api/workspace`. Actions use `POST /api/workspace`. The API verifies the Supabase Auth token and PostgreSQL row-level security protects each account's reviews, priorities, restock entries, and task choices.
+
+The app uses simulated orders, inventory, and payment events. Vite runs the same API handler locally that the Vercel function uses in deployment.
+
+Run `npm test` to verify workspace actions and account isolation. The tests apply the real schema and seed in an embedded PostgreSQL instance and use a local stand-in for the Supabase HTTP endpoints.
+
+## Deployment
+
+Apply the SQL migration and seed to the hosted Supabase project. Set its Auth site URL to the deployed app URL. Import this repository into Vercel as a Vite project and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the Vercel environment. Use the publishable key for these variables.

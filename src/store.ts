@@ -1,10 +1,16 @@
-import type { PaymentPeriod } from './payments';
+import type { Payment, PaymentPeriod } from './payments';
 
 export type Task = 'shipping' | 'restock' | 'payments';
 export type View = 'overview' | Task;
 type Stage = 'Packing' | 'Picking' | 'Ready';
 
-export const products = [
+export interface Product {
+  sku: string;
+  name: string;
+  stock: number;
+}
+
+export const products: Product[] = [
   { sku: 'CN-041', name: 'Canvas carryall', stock: 3 },
   { sku: 'ST-228', name: 'Stoneware mug', stock: 5 },
   { sku: 'LN-119', name: 'Linen notebook', stock: 18 },
@@ -56,7 +62,13 @@ export const taskExamples = {
   payments: "Investigate today's failed transactions.",
 } satisfies Record<Task, string>;
 
-interface Workspace {
+export interface Catalog {
+  orders: Order[];
+  products: Product[];
+  payments: Payment[];
+}
+
+export interface Workspace {
   prioritized: number[];
   restock: Record<string, number>;
   remembered: Record<string, Task>;
@@ -123,28 +135,38 @@ export const timeLabel = (minutes: number) => {
 
 export const remainingAfterPrep = (order: Order) => order.cutoff - demoTime - order.prep;
 
-export const inventory = products.map((product) => {
-  const demand = orders.filter((order) => order.sku === product.sku);
-  let remainingStock = product.stock;
-  const blocked = demand.filter((order) => {
-    if (order.quantity > remainingStock) return true;
-    remainingStock -= order.quantity;
-    return false;
-  });
-  const unitsNeeded = demand.reduce((total, order) => total + order.quantity, 0);
-  return { ...product, blocked, unitsNeeded, shortage: Math.max(0, unitsNeeded - product.stock) };
-}).sort((left, right) => right.blocked.length - left.blocked.length || right.shortage - left.shortage);
-
-export const inventoryBySku = new Map(inventory.map((item) => [item.sku, item]));
-export const stockBlocked = new Set(inventory.flatMap((item) => item.blocked.map((order) => order.id)));
-
-export function riskReason(order: Order) {
-  if (stockBlocked.has(order.id)) return 'Awaiting stock';
-  if (order.stage === 'Ready') return '';
-  const remaining = remainingAfterPrep(order);
-  if (remaining < 0) return 'Prep exceeds time left';
-  if (remaining <= 10) return 'Tight packing window';
-  return '';
+export function buildStore({ orders, products }: Pick<Catalog, 'orders' | 'products'>) {
+  const demandBySku = new Map<string, Order[]>();
+  for (const order of orders) {
+    const demand = demandBySku.get(order.sku) ?? [];
+    demand.push(order);
+    demandBySku.set(order.sku, demand);
+  }
+  const inventory = products.map((product) => {
+    const demand = demandBySku.get(product.sku) ?? [];
+    let remainingStock = product.stock;
+    const blocked = demand.filter((order) => {
+      if (order.quantity > remainingStock) return true;
+      remainingStock -= order.quantity;
+      return false;
+    });
+    const unitsNeeded = demand.reduce((total, order) => total + order.quantity, 0);
+    return { ...product, blocked, unitsNeeded, shortage: Math.max(0, unitsNeeded - product.stock) };
+  }).sort((left, right) => right.blocked.length - left.blocked.length || right.shortage - left.shortage);
+  const inventoryBySku = new Map(inventory.map((item) => [item.sku, item]));
+  const stockBlocked = new Set(inventory.flatMap((item) => item.blocked.map((order) => order.id)));
+  const reasons = new Map(orders.map((order) => {
+    const remaining = remainingAfterPrep(order);
+    let reason = '';
+    if (stockBlocked.has(order.id)) reason = 'Awaiting stock';
+    else if (order.stage !== 'Ready') {
+      if (remaining < 0) reason = 'Prep exceeds time left';
+      else if (remaining <= 10) reason = 'Tight packing window';
+    }
+    return [order.id, reason];
+  }));
+  const riskOrders = orders.filter((order) => reasons.get(order.id));
+  return { orders, inventory, inventoryBySku, stockBlocked, reasons, riskOrders };
 }
 
-export const riskOrders = orders.filter((order) => riskReason(order));
+export type StoreData = ReturnType<typeof buildStore>;
