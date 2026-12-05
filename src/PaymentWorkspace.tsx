@@ -1,19 +1,20 @@
 import { useRef, useState } from 'react';
-import { formatAmount, getFailedPayments, periodLabels } from './payments';
-import type { PaymentPeriod } from './payments';
+import { formatAmount, periodLabels } from './payments';
+import type { FailedPayment, PaymentPeriod } from './payments';
 import { timeLabel } from './store';
 
 const periods: PaymentPeriod[] = ['all', 'today', 'yesterday'];
 
-export function PaymentWorkspace({ period, onPeriodChange, reviewed, onReview }: {
+export function PaymentWorkspace({ period, onPeriodChange, reviewed, onReview, failures, saving }: {
   period: PaymentPeriod;
   onPeriodChange: (period: PaymentPeriod) => void;
   reviewed: string[];
   onReview: (id: string) => void;
+  failures: FailedPayment[];
+  saving: boolean;
 }) {
   const [selectedId, setSelectedId] = useState<string>();
   const investigation = useRef<HTMLElement>(null);
-  const failures = getFailedPayments(period);
   const selected = failures.find((payment) => payment.id === selectedId) ?? failures[0];
 
   return <div className="payments-workspace">
@@ -55,15 +56,15 @@ export function PaymentWorkspace({ period, onPeriodChange, reviewed, onReview }:
           <section id="payment-events" aria-labelledby="events-title">
             <h4 id="events-title">Related events</h4>
             <ol className="timeline">
-              <li><span><strong>Checkout started</strong><small className="mono">{timeLabel(selected.minutes - 2)} · {selected.checkout}</small></span></li>
-              <li><span><strong>Payment submitted</strong><small className="mono">{timeLabel(selected.minutes - 1)} · {selected.method}</small></span></li>
-              <li className="current"><span><strong>{selected.event}</strong><small className="mono">{timeLabel(selected.minutes)}</small></span></li>
+              {selected.events.map((event, i) => <li key={event.minutes + event.label} className={i === selected.events.length - 1 ? 'current' : undefined}>
+                <span><strong>{event.label}</strong><small className="mono">{timeLabel(event.minutes)}{event.reference && ' · ' + event.reference}</small></span>
+              </li>)}
             </ol>
           </section>
           <section id="payment-resolution" aria-labelledby="resolution-title">
             <h4 id="resolution-title">Resolution</h4>
             <p>{selected.nextStep}</p>
-            <button className="primary" disabled={reviewed.includes(selected.id)} onClick={() => onReview(selected.id)}>
+            <button className="primary" disabled={saving || reviewed.includes(selected.id)} onClick={() => onReview(selected.id)}>
               {reviewed.includes(selected.id) ? 'Reviewed' : 'Mark reviewed'}
             </button>
           </section>

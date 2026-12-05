@@ -217,3 +217,17 @@ tbody tr:hover { background: #f0f0e9; }
   .demo-clock { font-size: .65rem; }
   .command-field input { font-size: .92rem; }
 }
+.access-shell { max-width: 480px; padding-block: 44px; }
+.access-panel { border-top: 1px solid var(--rule); margin-top: 36px; padding-top: 26px; }
+.access-panel h1 { font-size: 2.25rem; letter-spacing: -.045em; }
+.access-panel p { color: var(--muted); margin-block: 8px; }
+.access-panel [role="status"]:empty { margin: 0; }
+.access-form { display: grid; gap: 14px; margin-block: 22px 12px; }
+.access-form label { display: grid; gap: 5px; font-weight: 600; }
+.access-form input { width: 100%; padding: 10px; border: 1px solid var(--rule); border-radius: 3px; background: transparent; color: var(--ink); }
+.access-form button { justify-self: start; }
+.access-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+.store-name .account-action { padding-inline: 3px; }
+@media (max-width: 480px) {
+  .store-name.with-account .store-label, .store-name.with-account .clock-dot { display: none; }
+}

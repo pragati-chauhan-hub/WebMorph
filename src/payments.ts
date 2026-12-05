@@ -26,7 +26,7 @@ const failureDetails = {
 } as const;
 
 type Outcome = { status: 'failed'; cause: keyof typeof failureDetails } | { status: 'succeeded' | 'pending' };
-interface Payment {
+interface PaymentRecord {
   id: string;
   checkout: string;
   minutes: number;
@@ -36,7 +36,7 @@ interface Payment {
   outcome: Outcome;
 }
 
-const payments: Payment[] = [
+const paymentRecords: PaymentRecord[] = [
   { id: 'PAY-2086', checkout: 'CHK-3091', minutes: 15 * 60 + 26, day: 'today', amount: 1899, method: 'Card', outcome: { status: 'failed', cause: 'declined' } },
   { id: 'PAY-2085', checkout: 'CHK-3090', minutes: 15 * 60 + 14, day: 'today', amount: 2499, method: 'Card', outcome: { status: 'succeeded' } },
   { id: 'PAY-2084', checkout: 'CHK-3089', minutes: 14 * 60 + 52, day: 'today', amount: 1249, method: 'UPI', outcome: { status: 'failed', cause: 'timeout' } },
@@ -45,14 +45,29 @@ const payments: Payment[] = [
   { id: 'PAY-2075', checkout: 'CHK-3080', minutes: 16 * 60 + 11, day: 'yesterday', amount: 1599, method: 'Card', outcome: { status: 'failed', cause: 'declined' } },
 ];
 
-export const failedPayments = payments.flatMap(({ outcome, ...payment }) =>
-  outcome.status === 'failed' ? [{ ...payment, ...failureDetails[outcome.cause] }] : []);
+export interface Payment extends PaymentRecord {
+  events: { label: string; minutes: number; reference?: string }[];
+}
+
+export const payments: Payment[] = paymentRecords.map((payment) => ({
+  ...payment,
+  events: [
+    { label: 'Checkout started', minutes: payment.minutes - 2, reference: payment.checkout },
+    { label: 'Payment submitted', minutes: payment.minutes - 1, reference: payment.method },
+    { label: payment.outcome.status === 'failed' ? failureDetails[payment.outcome.cause].event : 'Payment ' + payment.outcome.status, minutes: payment.minutes },
+  ],
+}));
 
 export const periodLabels = { all: 'All dates', today: 'Today', yesterday: 'Yesterday' } satisfies Record<PaymentPeriod, string>;
 
-export function getFailedPayments(period: PaymentPeriod) {
-  return failedPayments.filter((payment) => period === 'all' || payment.day === period);
+export function getFailedPayments(records: Payment[], period: PaymentPeriod) {
+  return records.flatMap(({ outcome, ...payment }) =>
+    outcome.status === 'failed' && (period === 'all' || payment.day === period)
+      ? [{ ...payment, ...failureDetails[outcome.cause] }]
+      : []);
 }
+
+export type FailedPayment = ReturnType<typeof getFailedPayments>[number];
 
 export const formatAmount = new Intl.NumberFormat('en-IN', {
   style: 'currency',
